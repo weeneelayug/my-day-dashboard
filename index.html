@@ -1,0 +1,725 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>My Day — Microsoft 365</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;1,9..40,300&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet" />
+<!-- MSAL for Microsoft auth -->
+<script src="https://alcdn.msauth.net/browser/2.38.3/js/msal-browser.min.js"></script>
+<style>
+  :root {
+    --bg: #0d0f14;
+    --surface: #13161e;
+    --card: #191d28;
+    --border: #252a38;
+    --accent-blue: #3b82f6;
+    --accent-purple: #8b5cf6;
+    --accent-teal: #14b8a6;
+    --accent-amber: #f59e0b;
+    --accent-red: #ef4444;
+    --text-primary: #e8eaf0;
+    --text-secondary: #7c8499;
+    --text-muted: #4a5068;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text-primary);
+    font-family: 'DM Sans', sans-serif;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+  body::before {
+    content: '';
+    position: fixed; inset: 0;
+    background:
+      radial-gradient(ellipse 60% 40% at 20% 10%, rgba(59,130,246,0.07) 0%, transparent 60%),
+      radial-gradient(ellipse 50% 50% at 80% 80%, rgba(139,92,246,0.05) 0%, transparent 60%);
+    pointer-events: none; z-index: 0;
+  }
+  .shell { position: relative; z-index: 1; max-width: 1300px; margin: 0 auto; padding: 32px 24px 64px; }
+
+  /* ── LOGIN SCREEN ── */
+  #loginScreen {
+    min-height: 100vh;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    gap: 32px;
+    position: relative; z-index: 1;
+  }
+  .login-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 24px;
+    padding: 52px 56px;
+    text-align: center;
+    max-width: 420px;
+    width: 100%;
+    animation: fadeUp 0.5s ease both;
+  }
+  .login-logo { font-size: 48px; margin-bottom: 20px; }
+  .login-title { font-size: 26px; font-weight: 600; letter-spacing: -0.5px; margin-bottom: 8px; }
+  .login-sub { font-size: 14px; color: var(--text-secondary); font-weight: 300; margin-bottom: 32px; line-height: 1.6; }
+  .login-btn {
+    display: flex; align-items: center; justify-content: center; gap: 12px;
+    width: 100%;
+    background: #0078d4;
+    color: #fff;
+    border: none; border-radius: 12px;
+    padding: 16px 24px;
+    font-size: 15px; font-weight: 600;
+    cursor: pointer; font-family: 'DM Sans', sans-serif;
+    transition: background 0.2s, transform 0.15s;
+  }
+  .login-btn:hover { background: #006cbd; transform: translateY(-1px); }
+  .login-btn:active { transform: none; }
+  .login-btn svg { width: 22px; height: 22px; }
+  .setup-note {
+    background: rgba(59,130,246,0.08);
+    border: 1px solid rgba(59,130,246,0.18);
+    border-radius: 14px;
+    padding: 20px 24px;
+    max-width: 420px; width: 100%;
+    font-size: 13px; color: var(--text-secondary);
+    line-height: 1.7;
+    animation: fadeUp 0.5s 0.1s ease both;
+  }
+  .setup-note strong { color: var(--accent-blue); }
+  .setup-note code {
+    background: rgba(255,255,255,0.07);
+    border-radius: 4px; padding: 1px 6px;
+    font-family: 'DM Mono', monospace; font-size: 12px;
+    color: #c4c9d8;
+  }
+  .setup-steps { margin-top: 10px; padding-left: 16px; }
+  .setup-steps li { margin-bottom: 4px; }
+  #clientIdInput {
+    width: 100%; background: var(--surface); border: 1px solid var(--border);
+    border-radius: 8px; padding: 10px 14px; color: var(--text-primary);
+    font-family: 'DM Mono', monospace; font-size: 13px;
+    margin-top: 12px; margin-bottom: 4px;
+    outline: none; transition: border-color 0.2s;
+  }
+  #clientIdInput:focus { border-color: var(--accent-blue); }
+  #clientIdInput::placeholder { color: var(--text-muted); }
+
+  /* ── DASHBOARD ── */
+  #dashboard { display: none; }
+  header {
+    display: flex; align-items: flex-end;
+    justify-content: space-between;
+    margin-bottom: 32px; padding-bottom: 24px;
+    border-bottom: 1px solid var(--border);
+    flex-wrap: wrap; gap: 16px;
+  }
+  .header-left h1 { font-size: 26px; font-weight: 600; letter-spacing: -0.5px; }
+  .header-left .subtitle { font-size: 13px; color: var(--text-secondary); margin-top: 4px; font-weight: 300; }
+  .header-right { display: flex; align-items: flex-end; gap: 20px; }
+  .live-clock { font-family: 'DM Mono', monospace; font-size: 30px; font-weight: 400; letter-spacing: -1px; line-height: 1; }
+  .live-date { font-size: 11px; color: var(--text-secondary); text-align: right; margin-top: 4px; font-weight: 300; letter-spacing: 0.5px; text-transform: uppercase; }
+  .user-pill {
+    display: flex; align-items: center; gap: 10px;
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 40px; padding: 8px 16px 8px 8px;
+    cursor: pointer; transition: border-color 0.2s;
+  }
+  .user-pill:hover { border-color: #3a4060; }
+  .user-avatar {
+    width: 32px; height: 32px; border-radius: 50%;
+    display: grid; place-items: center;
+    font-size: 12px; font-weight: 700; color: #fff;
+    background: var(--accent-blue);
+  }
+  .user-name { font-size: 13px; font-weight: 500; }
+  .signout-btn { font-size: 11px; color: var(--text-muted); background: none; border: none; cursor: pointer; font-family: 'DM Sans', sans-serif; margin-left: 4px; }
+  .signout-btn:hover { color: var(--accent-red); }
+
+  .stats-row { display: flex; gap: 12px; margin-bottom: 28px; flex-wrap: wrap; }
+  .stat-pill {
+    display: flex; align-items: center; gap: 10px;
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 40px; padding: 10px 18px;
+    font-size: 13px; font-weight: 500; color: var(--text-secondary);
+  }
+  .stat-pill .dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+  .stat-pill .count { font-size: 16px; font-weight: 600; color: var(--text-primary); }
+
+  .grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 20px;
+  }
+  @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+
+  .panel {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 16px; overflow: hidden;
+    display: flex; flex-direction: column;
+    animation: fadeUp 0.5s ease both;
+  }
+  .panel:nth-child(1) { animation-delay: 0.05s; }
+  .panel:nth-child(2) { animation-delay: 0.10s; }
+  .panel:nth-child(3) { animation-delay: 0.15s; }
+  .panel:nth-child(4) { animation-delay: 0.20s; }
+
+  @keyframes fadeUp { from { opacity:0; transform:translateY(16px); } to { opacity:1; transform:none; } }
+
+  .panel-header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 18px 20px 16px; border-bottom: 1px solid var(--border);
+  }
+  .panel-title { display: flex; align-items: center; gap: 10px; font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.8px; color: var(--text-secondary); }
+  .panel-icon { width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; font-size: 14px; }
+  .panel-actions { display: flex; align-items: center; gap: 8px; }
+  .panel-count { font-size: 12px; font-family: 'DM Mono', monospace; background: var(--surface); border: 1px solid var(--border); border-radius: 20px; padding: 2px 10px; color: var(--text-muted); }
+  .refresh-btn { background: transparent; border: 1px solid var(--border); color: var(--text-muted); border-radius: 6px; padding: 4px 10px; font-size: 11px; cursor: pointer; font-family: 'DM Sans', sans-serif; transition: color 0.15s; }
+  .refresh-btn:hover { color: var(--text-primary); }
+
+  .panel-body { flex: 1; overflow-y: auto; max-height: 400px; padding: 4px 0; }
+  .panel-body::-webkit-scrollbar { width: 4px; }
+  .panel-body::-webkit-scrollbar-track { background: transparent; }
+  .panel-body::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+
+  .timeline-bar { height: 3px; background: var(--border); margin: 0 20px 10px; border-radius: 2px; overflow: hidden; }
+  .timeline-progress { height: 100%; background: linear-gradient(90deg, var(--accent-blue), var(--accent-purple)); border-radius: 2px; transition: width 60s linear; }
+
+  /* Meeting */
+  .meeting-item { display: flex; align-items: flex-start; gap: 14px; padding: 14px 20px; border-bottom: 1px solid rgba(255,255,255,0.03); cursor: pointer; transition: background 0.15s; position: relative; }
+  .meeting-item:last-child { border-bottom: none; }
+  .meeting-item:hover { background: rgba(255,255,255,0.025); }
+  .meeting-item.now { background: rgba(59,130,246,0.06); }
+  .meeting-item.now::before { content:''; position:absolute; left:0; top:0; bottom:0; width:3px; background:var(--accent-blue); border-radius:0 2px 2px 0; }
+  .meeting-time-col { display: flex; flex-direction: column; align-items: flex-end; min-width: 56px; flex-shrink: 0; }
+  .meeting-time { font-family: 'DM Mono', monospace; font-size: 11px; color: var(--text-secondary); line-height: 1.5; }
+  .now-badge { background: var(--accent-blue); color:#fff; font-size:9px; font-weight:600; letter-spacing:0.5px; text-transform:uppercase; padding:2px 6px; border-radius:4px; margin-top:4px; }
+  .meeting-avatar { width:36px; height:36px; border-radius:10px; display:grid; place-items:center; font-size:13px; font-weight:600; color:#fff; flex-shrink:0; }
+  .meeting-info { flex:1; min-width:0; }
+  .meeting-title { font-size:14px; font-weight:500; color:var(--text-primary); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-bottom:3px; }
+  .meeting-meta { font-size:12px; color:var(--text-secondary); display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+  .meeting-meta .sep { color: var(--text-muted); }
+  .join-btn { flex-shrink:0; background:var(--accent-blue); color:#fff; border:none; border-radius:8px; padding:6px 12px; font-size:12px; font-weight:500; cursor:pointer; font-family:'DM Sans',sans-serif; transition:opacity 0.15s; }
+  .join-btn:hover { opacity:0.85; }
+  .join-btn.ghost { background:transparent; border:1px solid var(--border); color:var(--text-secondary); }
+
+  /* Email */
+  .msg-item { display:flex; align-items:flex-start; gap:12px; padding:14px 20px; border-bottom:1px solid rgba(255,255,255,0.03); cursor:pointer; transition:background 0.15s; position:relative; }
+  .msg-item:last-child { border-bottom:none; }
+  .msg-item:hover { background:rgba(255,255,255,0.025); }
+  .msg-item.unread::after { content:''; position:absolute; left:8px; top:20px; width:5px; height:5px; border-radius:50%; background:var(--accent-blue); }
+  .msg-avatar { width:36px; height:36px; border-radius:50%; display:grid; place-items:center; font-size:12px; font-weight:700; color:#fff; flex-shrink:0; }
+  .msg-body { flex:1; min-width:0; }
+  .msg-top { display:flex; align-items:baseline; justify-content:space-between; gap:8px; margin-bottom:3px; }
+  .msg-sender { font-size:13px; font-weight:600; color:var(--text-primary); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .msg-time { font-size:11px; color:var(--text-muted); font-family:'DM Mono',monospace; flex-shrink:0; }
+  .msg-subject { font-size:13px; font-weight:500; color:var(--text-secondary); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-bottom:2px; }
+  .msg-preview { font-size:12px; color:var(--text-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+
+  /* Teams channel */
+  .channel-item { display:flex; gap:12px; padding:14px 20px; border-bottom:1px solid rgba(255,255,255,0.03); cursor:pointer; transition:background 0.15s; }
+  .channel-item:last-child { border-bottom:none; }
+  .channel-item:hover { background:rgba(255,255,255,0.025); }
+  .channel-avatar { width:36px; height:36px; border-radius:10px; display:grid; place-items:center; font-size:13px; font-weight:700; flex-shrink:0; background:rgba(98,100,167,0.2); color:#9b9dca; }
+  .channel-body { flex:1; min-width:0; }
+  .channel-top { display:flex; align-items:baseline; justify-content:space-between; margin-bottom:2px; }
+  .channel-name { font-size:11px; font-weight:600; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.3px; }
+  .channel-time { font-size:11px; color:var(--text-muted); font-family:'DM Mono',monospace; }
+  .channel-sender { font-size:13px; font-weight:500; color:var(--text-secondary); margin-bottom:2px; }
+  .channel-preview { font-size:12px; color:var(--text-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .mention-badge { background:rgba(239,68,68,0.15); color:#f87171; font-size:10px; font-weight:600; padding:2px 6px; border-radius:4px; flex-shrink:0; align-self:flex-start; margin-top:2px; }
+
+  /* Loading / empty */
+  .loading-state, .empty-state {
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    padding:48px 24px; color:var(--text-muted); font-size:13px; gap:10px; text-align:center;
+  }
+  .spinner { width:24px; height:24px; border:2px solid var(--border); border-top-color:var(--accent-blue); border-radius:50%; animation:spin 0.7s linear infinite; }
+  @keyframes spin { to { transform:rotate(360deg); } }
+  .error-state { padding:24px 20px; color:#f87171; font-size:13px; }
+  .error-state a { color:var(--accent-blue); }
+
+  /* Permissions warning */
+  .perm-warn { background:rgba(245,158,11,0.08); border:1px solid rgba(245,158,11,0.2); border-radius:8px; padding:12px 16px; margin:12px 16px; font-size:12px; color:#fbbf24; line-height:1.5; }
+  .perm-warn a { color:#fbbf24; }
+</style>
+</head>
+<body>
+
+<!-- ══ LOGIN SCREEN ══ -->
+<div id="loginScreen">
+  <div class="login-card">
+    <div class="login-logo">🗓️</div>
+    <div class="login-title">My Day</div>
+    <div class="login-sub">Your Microsoft 365 notification center — meetings, emails, and Teams messages in one place.</div>
+
+    <label style="display:block;text-align:left;font-size:12px;color:var(--text-muted);margin-bottom:6px;font-weight:500;letter-spacing:0.3px;text-transform:uppercase;">Your Azure App Client ID</label>
+    <input id="clientIdInput" type="text" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" autocomplete="off" spellcheck="false" />
+    <div style="font-size:11px;color:var(--text-muted);text-align:left;margin-bottom:20px;margin-top:4px;">See setup instructions below ↓</div>
+
+    <button class="login-btn" onclick="signIn()">
+      <svg viewBox="0 0 23 23" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <rect x="1" y="1" width="10" height="10" fill="#f25022"/>
+        <rect x="12" y="1" width="10" height="10" fill="#7fba00"/>
+        <rect x="1" y="12" width="10" height="10" fill="#00a4ef"/>
+        <rect x="12" y="12" width="10" height="10" fill="#ffb900"/>
+      </svg>
+      Sign in with Microsoft
+    </button>
+  </div>
+
+  <div class="setup-note">
+    <strong>One-time free setup (5 minutes):</strong>
+    <ol class="setup-steps">
+      <li>Go to <a href="https://portal.azure.com" target="_blank" style="color:var(--accent-blue)">portal.azure.com</a> → <strong>Azure Active Directory</strong> → <strong>App registrations</strong> → <strong>New registration</strong></li>
+      <li>Name it anything (e.g. "My Day Dashboard")</li>
+      <li>Set <strong>Redirect URI</strong> to <strong>Single-page application (SPA)</strong> and enter: <code id="redirectUriDisplay"></code></li>
+      <li>Copy the <strong>Application (client) ID</strong> and paste it above</li>
+      <li>Under <strong>API permissions</strong>, add: <code>Calendars.Read</code>, <code>Mail.Read</code>, <code>Chat.Read</code>, <code>ChannelMessage.Read.All</code> (all Microsoft Graph, Delegated)</li>
+    </ol>
+    <div style="margin-top:8px;color:var(--text-muted)">✅ No secrets needed. No backend. All free.</div>
+  </div>
+</div>
+
+<!-- ══ DASHBOARD ══ -->
+<div id="dashboard">
+<div class="shell">
+
+  <header>
+    <div class="header-left">
+      <h1>My Day</h1>
+      <div class="subtitle" id="headerDate">—</div>
+    </div>
+    <div class="header-right">
+      <div>
+        <div class="live-clock" id="clock">--:--</div>
+        <div class="live-date" id="dateStr">—</div>
+      </div>
+      <div>
+        <div class="user-pill" title="Signed in">
+          <div class="user-avatar" id="userAvatar">?</div>
+          <div class="user-name" id="userName">Loading…</div>
+          <button class="signout-btn" onclick="signOut()">Sign out</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <div class="stats-row">
+    <div class="stat-pill"><span class="dot" style="background:#3b82f6"></span><span class="count" id="statMeetings">–</span> meetings</div>
+    <div class="stat-pill"><span class="dot" style="background:#f59e0b"></span><span class="count" id="statUnread">–</span> unread emails</div>
+    <div class="stat-pill"><span class="dot" style="background:#8b5cf6"></span><span class="count" id="statDMs">–</span> Teams DMs</div>
+    <div class="stat-pill"><span class="dot" style="background:#14b8a6"></span><span class="count" id="statMentions">–</span> @mentions</div>
+  </div>
+
+  <div class="grid">
+
+    <!-- Meetings -->
+    <div class="panel">
+      <div class="panel-header">
+        <div class="panel-title"><div class="panel-icon" style="background:rgba(0,120,212,0.15)">📅</div>Today's Meetings</div>
+        <div class="panel-actions">
+          <button class="refresh-btn" onclick="loadMeetings()">↻ Refresh</button>
+          <div class="panel-count" id="meetCount">–</div>
+        </div>
+      </div>
+      <div class="timeline-bar"><div class="timeline-progress" id="dayProgress" style="width:0%"></div></div>
+      <div class="panel-body" id="meetingList"><div class="loading-state"><div class="spinner"></div>Loading…</div></div>
+    </div>
+
+    <!-- Emails -->
+    <div class="panel">
+      <div class="panel-header">
+        <div class="panel-title"><div class="panel-icon" style="background:rgba(0,120,212,0.15)">✉️</div>Outlook Mail</div>
+        <div class="panel-actions">
+          <button class="refresh-btn" onclick="loadEmails()">↻ Refresh</button>
+          <div class="panel-count" id="emailCount">–</div>
+        </div>
+      </div>
+      <div class="panel-body" id="emailList"><div class="loading-state"><div class="spinner"></div>Loading…</div></div>
+    </div>
+
+    <!-- Teams DMs -->
+    <div class="panel">
+      <div class="panel-header">
+        <div class="panel-title"><div class="panel-icon" style="background:rgba(98,100,167,0.2)">💬</div>Teams — Chats</div>
+        <div class="panel-actions">
+          <button class="refresh-btn" onclick="loadTeamsChats()">↻ Refresh</button>
+          <div class="panel-count" id="dmCount">–</div>
+        </div>
+      </div>
+      <div class="panel-body" id="dmList"><div class="loading-state"><div class="spinner"></div>Loading…</div></div>
+    </div>
+
+    <!-- Teams Channels -->
+    <div class="panel">
+      <div class="panel-header">
+        <div class="panel-title"><div class="panel-icon" style="background:rgba(98,100,167,0.2)">#</div>Teams — Channels</div>
+        <div class="panel-actions">
+          <button class="refresh-btn" onclick="loadTeamsChannels()">↻ Refresh</button>
+          <div class="panel-count" id="chanCount">–</div>
+        </div>
+      </div>
+      <div class="panel-body" id="channelList"><div class="loading-state"><div class="spinner"></div>Loading…</div></div>
+    </div>
+
+  </div>
+</div>
+</div>
+
+<script>
+// ── REDIRECT URI ──
+document.getElementById('redirectUriDisplay').textContent = window.location.href.split('?')[0].split('#')[0];
+
+// ── CLOCK ──
+function updateClock() {
+  const now = new Date();
+  const h = String(now.getHours()).padStart(2,'0');
+  const m = String(now.getMinutes()).padStart(2,'0');
+  document.getElementById('clock').textContent = `${h}:${m}`;
+  const ds = now.toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'});
+  document.getElementById('dateStr').textContent = ds;
+  document.getElementById('headerDate').textContent = ds;
+
+  const dayStart = 8*60, dayEnd = 18*60;
+  const cur = now.getHours()*60+now.getMinutes();
+  const pct = Math.max(0,Math.min(100,(cur-dayStart)/(dayEnd-dayStart)*100));
+  const bar = document.getElementById('dayProgress');
+  if (bar) bar.style.width = pct+'%';
+}
+setInterval(updateClock,1000); updateClock();
+
+// ── HELPERS ──
+const COLORS = ['#3b82f6','#8b5cf6','#14b8a6','#f59e0b','#ef4444','#ec4899','#06b6d4','#84cc16'];
+const colorFor = s => COLORS[(s||'?').charCodeAt(0) % COLORS.length];
+const initials = s => (s||'?').split(/[\s@]/).filter(Boolean).map(w=>w[0]).join('').slice(0,2).toUpperCase();
+const fmtTime = s => { if(!s) return '—'; const d=new Date(s); return d.toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit',hour12:true}); };
+const relTime = s => {
+  if(!s) return '';
+  const d = new Date(s), now = new Date();
+  const diff = Math.round((now-d)/60000);
+  if(diff < 1) return 'just now';
+  if(diff < 60) return `${diff}m ago`;
+  if(diff < 1440) return `${Math.round(diff/60)}h ago`;
+  return d.toLocaleDateString('en-US',{month:'short',day:'numeric'});
+};
+function stripHtml(h){ const t=document.createElement('div'); t.innerHTML=h||''; return t.textContent||''; }
+
+// ── MSAL SETUP ──
+let msalInstance = null;
+let account = null;
+
+function buildMsal(clientId) {
+  return new msal.PublicClientApplication({
+    auth: {
+      clientId,
+      authority: 'https://login.microsoftonline.com/common',
+      redirectUri: window.location.href.split('?')[0].split('#')[0],
+    },
+    cache: { cacheLocation: 'sessionStorage' }
+  });
+}
+
+const SCOPES = [
+  'User.Read',
+  'Calendars.Read',
+  'Mail.Read',
+  'Chat.Read',
+  // Teams channel scopes require admin consent; we'll gracefully handle errors
+  'ChannelMessage.Read.All',
+];
+
+async function signIn() {
+  const clientId = document.getElementById('clientIdInput').value.trim();
+  if (!clientId || clientId.length < 30) {
+    alert('Please enter a valid Azure App Client ID (the GUID from your app registration).');
+    return;
+  }
+  localStorage.setItem('msday_clientid', clientId);
+  try {
+    msalInstance = buildMsal(clientId);
+    await msalInstance.handleRedirectPromise();
+    const resp = await msalInstance.loginPopup({ scopes: SCOPES });
+    account = resp.account;
+    showDashboard();
+  } catch(e) {
+    console.error(e);
+    alert('Sign-in failed: ' + (e.message || e));
+  }
+}
+
+async function getToken(scopes) {
+  try {
+    const r = await msalInstance.acquireTokenSilent({ scopes, account });
+    return r.accessToken;
+  } catch {
+    const r = await msalInstance.acquireTokenPopup({ scopes, account });
+    return r.accessToken;
+  }
+}
+
+async function graphGet(url, scopes) {
+  const token = await getToken(scopes || ['User.Read']);
+  const res = await fetch('https://graph.microsoft.com/v1.0' + url, {
+    headers: { Authorization: 'Bearer ' + token }
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(()=>({}));
+    throw new Error(err?.error?.message || `HTTP ${res.status}`);
+  }
+  return res.json();
+}
+
+async function signOut() {
+  localStorage.removeItem('msday_clientid');
+  await msalInstance.logoutPopup({ account });
+  location.reload();
+}
+
+// ── SHOW DASHBOARD ──
+async function showDashboard() {
+  document.getElementById('loginScreen').style.display = 'none';
+  document.getElementById('dashboard').style.display = 'block';
+
+  // Load profile
+  try {
+    const me = await graphGet('/me', ['User.Read']);
+    const name = me.displayName || me.userPrincipalName;
+    document.getElementById('userName').textContent = name;
+    document.getElementById('userAvatar').textContent = initials(name);
+    document.getElementById('userAvatar').style.background = colorFor(name);
+  } catch(e) { document.getElementById('userName').textContent = 'You'; }
+
+  loadMeetings();
+  loadEmails();
+  loadTeamsChats();
+  loadTeamsChannels();
+}
+
+// ── MEETINGS ──
+async function loadMeetings() {
+  const el = document.getElementById('meetingList');
+  el.innerHTML = '<div class="loading-state"><div class="spinner"></div>Loading meetings…</div>';
+  try {
+    const now = new Date();
+    const start = new Date(now); start.setHours(0,0,0,0);
+    const end = new Date(now); end.setHours(23,59,59,999);
+    const data = await graphGet(
+      `/me/calendarView?startDateTime=${start.toISOString()}&endDateTime=${end.toISOString()}&$orderby=start/dateTime&$top=20&$select=subject,start,end,organizer,attendees,onlineMeeting,webLink,isOnlineMeeting`,
+      ['Calendars.Read']
+    );
+    const events = data.value || [];
+    document.getElementById('meetCount').textContent = events.length;
+    document.getElementById('statMeetings').textContent = events.length;
+
+    if (!events.length) {
+      el.innerHTML = '<div class="empty-state"><span style="font-size:28px;opacity:0.3">🗓️</span>No meetings today — enjoy the focus time!</div>';
+      return;
+    }
+
+    el.innerHTML = events.map(ev => {
+      const s = new Date(ev.start?.dateTime || ev.start?.date);
+      const e = new Date(ev.end?.dateTime || ev.end?.date);
+      const isNow = now >= s && now < e;
+      const org = ev.organizer?.emailAddress?.name || '';
+      const color = colorFor(org);
+      const count = ev.attendees?.length || 0;
+      const joinUrl = ev.onlineMeeting?.joinUrl || ev.webLink || '#';
+      return `<div class="meeting-item ${isNow?'now':''}">
+        <div class="meeting-time-col">
+          <div class="meeting-time">${fmtTime(ev.start?.dateTime)}<br>${fmtTime(ev.end?.dateTime)}</div>
+          ${isNow ? '<div class="now-badge">Now</div>' : ''}
+        </div>
+        <div class="meeting-avatar" style="background:${color}25;color:${color}">${initials(org)}</div>
+        <div class="meeting-info">
+          <div class="meeting-title">${ev.subject || '(No title)'}</div>
+          <div class="meeting-meta">
+            <span style="font-size:11px;opacity:0.7">${org}</span>
+            ${count ? `<span class="sep">·</span><span>${count} attendee${count!==1?'s':''}</span>` : ''}
+            ${ev.isOnlineMeeting ? '<span class="sep">·</span><span style="color:#9b9dca">🟣 Teams</span>' : ''}
+          </div>
+        </div>
+        ${isNow ? `<a href="${joinUrl}" target="_blank"><button class="join-btn">Join</button></a>`
+                : now < s ? `<button class="join-btn ghost">Accepted</button>` : ''}
+      </div>`;
+    }).join('');
+  } catch(e) {
+    el.innerHTML = `<div class="error-state">⚠️ Could not load meetings: ${e.message}<br><small>Check that <code>Calendars.Read</code> permission is granted.</small></div>`;
+  }
+}
+
+// ── EMAILS ──
+async function loadEmails() {
+  const el = document.getElementById('emailList');
+  el.innerHTML = '<div class="loading-state"><div class="spinner"></div>Loading emails…</div>';
+  try {
+    const today = new Date(); today.setHours(0,0,0,0);
+    const data = await graphGet(
+      `/me/mailFolders/inbox/messages?$filter=receivedDateTime ge ${today.toISOString()}&$orderby=receivedDateTime desc&$top=20&$select=subject,from,bodyPreview,receivedDateTime,isRead`,
+      ['Mail.Read']
+    );
+    const msgs = data.value || [];
+    const unread = msgs.filter(m=>!m.isRead).length;
+    document.getElementById('emailCount').textContent = msgs.length;
+    document.getElementById('statUnread').textContent = unread;
+
+    if (!msgs.length) {
+      el.innerHTML = '<div class="empty-state"><span style="font-size:28px;opacity:0.3">✉️</span>No emails today yet.</div>';
+      return;
+    }
+
+    el.innerHTML = msgs.map(m => {
+      const from = m.from?.emailAddress?.name || m.from?.emailAddress?.address || '?';
+      const color = colorFor(from);
+      return `<div class="msg-item ${!m.isRead?'unread':''}">
+        <div class="msg-avatar" style="background:${color}20;color:${color}">${initials(from)}</div>
+        <div class="msg-body">
+          <div class="msg-top">
+            <div class="msg-sender">${from}</div>
+            <div class="msg-time">${relTime(m.receivedDateTime)}</div>
+          </div>
+          <div class="msg-subject">${m.subject || '(No subject)'}</div>
+          <div class="msg-preview">${m.bodyPreview || ''}</div>
+        </div>
+      </div>`;
+    }).join('');
+  } catch(e) {
+    el.innerHTML = `<div class="error-state">⚠️ Could not load emails: ${e.message}<br><small>Check that <code>Mail.Read</code> permission is granted.</small></div>`;
+  }
+}
+
+// ── TEAMS CHATS ──
+async function loadTeamsChats() {
+  const el = document.getElementById('dmList');
+  el.innerHTML = '<div class="loading-state"><div class="spinner"></div>Loading chats…</div>';
+  try {
+    const data = await graphGet(
+      `/me/chats?$expand=lastMessagePreview,members&$top=15&$select=id,chatType,topic,lastMessagePreview`,
+      ['Chat.Read']
+    );
+    const chats = (data.value || []).filter(c => c.chatType === 'oneOnOne' || c.chatType === 'group');
+    document.getElementById('dmCount').textContent = chats.length;
+    document.getElementById('statDMs').textContent = chats.length;
+
+    if (!chats.length) {
+      el.innerHTML = '<div class="empty-state"><span style="font-size:28px;opacity:0.3">💬</span>No recent chats.</div>';
+      return;
+    }
+
+    el.innerHTML = chats.map(c => {
+      const members = (c.members||[]).filter(m=>!m.displayName?.includes('(you)'));
+      const name = c.topic || members.map(m=>m.displayName||'?').filter(Boolean).join(', ') || 'Chat';
+      const lastMsg = c.lastMessagePreview;
+      const preview = stripHtml(lastMsg?.body?.content || '');
+      const sender = lastMsg?.from?.user?.displayName || '';
+      const color = colorFor(name);
+      return `<div class="msg-item">
+        <div class="msg-avatar" style="background:${color}20;color:${color}">${initials(name)}</div>
+        <div class="msg-body">
+          <div class="msg-top">
+            <div class="msg-sender">${name}</div>
+            <div class="msg-time">${relTime(lastMsg?.createdDateTime)}</div>
+          </div>
+          ${sender ? `<div class="msg-subject" style="font-size:12px;font-weight:400">${sender}</div>` : ''}
+          <div class="msg-preview">${preview || '—'}</div>
+        </div>
+      </div>`;
+    }).join('');
+  } catch(e) {
+    if (e.message?.includes('403') || e.message?.includes('Forbidden') || e.message?.includes('Authorization')) {
+      el.innerHTML = `<div class="perm-warn">⚠️ <strong>Admin consent required</strong> for <code>Chat.Read</code>.<br>Ask your Microsoft 365 admin to grant this permission, or use a personal Microsoft account.</div>`;
+    } else {
+      el.innerHTML = `<div class="error-state">⚠️ ${e.message}</div>`;
+    }
+    document.getElementById('statDMs').textContent = '—';
+  }
+}
+
+// ── TEAMS CHANNELS ──
+async function loadTeamsChannels() {
+  const el = document.getElementById('channelList');
+  el.innerHTML = '<div class="loading-state"><div class="spinner"></div>Loading channels…</div>';
+  try {
+    // Get joined teams
+    const teamsData = await graphGet('/me/joinedTeams?$top=10&$select=id,displayName', ['ChannelMessage.Read.All']);
+    const teams = teamsData.value || [];
+
+    if (!teams.length) {
+      el.innerHTML = '<div class="empty-state"><span style="font-size:28px;opacity:0.3">#</span>Not a member of any teams.</div>';
+      document.getElementById('statMentions').textContent = '0';
+      document.getElementById('chanCount').textContent = '0';
+      return;
+    }
+
+    // For each team, get recent channel messages (first team's general channel for simplicity)
+    const allMessages = [];
+    for (const team of teams.slice(0, 4)) {
+      try {
+        const chans = await graphGet(`/teams/${team.id}/channels?$top=5&$select=id,displayName`, ['ChannelMessage.Read.All']);
+        for (const chan of (chans.value||[]).slice(0,2)) {
+          const msgs = await graphGet(`/teams/${team.id}/channels/${chan.id}/messages?$top=3&$select=id,from,body,createdDateTime,mentions`, ['ChannelMessage.Read.All']);
+          (msgs.value||[]).forEach(msg => {
+            allMessages.push({
+              team: team.displayName,
+              channel: chan.displayName,
+              sender: msg.from?.user?.displayName || 'Unknown',
+              preview: stripHtml(msg.body?.content || ''),
+              time: msg.createdDateTime,
+              hasMention: (msg.mentions||[]).length > 0,
+            });
+          });
+        }
+      } catch {}
+    }
+
+    allMessages.sort((a,b) => new Date(b.time) - new Date(a.time));
+    const mentions = allMessages.filter(m=>m.hasMention).length;
+    document.getElementById('statMentions').textContent = mentions;
+    document.getElementById('chanCount').textContent = allMessages.length;
+
+    if (!allMessages.length) {
+      el.innerHTML = '<div class="empty-state"><span style="font-size:28px;opacity:0.3">#</span>No recent channel messages.</div>';
+      return;
+    }
+
+    el.innerHTML = allMessages.slice(0,12).map(m => `
+      <div class="channel-item">
+        <div class="channel-avatar">${(m.channel||'?').slice(0,2).toUpperCase()}</div>
+        <div class="channel-body">
+          <div class="channel-top">
+            <div class="channel-name">${m.team} · #${m.channel}</div>
+            <div class="channel-time">${relTime(m.time)}</div>
+          </div>
+          <div class="channel-sender">${m.sender}</div>
+          <div class="channel-preview">${m.preview||'—'}</div>
+        </div>
+        ${m.hasMention ? '<span class="mention-badge">@you</span>' : ''}
+      </div>`).join('');
+  } catch(e) {
+    if (e.message?.includes('403') || e.message?.includes('Forbidden') || e.message?.includes('Authorization')) {
+      el.innerHTML = `<div class="perm-warn">⚠️ <strong>Admin consent required</strong> for <code>ChannelMessage.Read.All</code>.<br>This permission requires your org admin to approve it. Meetings and email panels will still work without it.</div>`;
+    } else {
+      el.innerHTML = `<div class="error-state">⚠️ ${e.message}</div>`;
+    }
+    document.getElementById('statMentions').textContent = '—';
+  }
+}
+
+// ── AUTO RESTORE SESSION ──
+(async () => {
+  const savedId = localStorage.getItem('msday_clientid');
+  if (savedId) {
+    document.getElementById('clientIdInput').value = savedId;
+    try {
+      msalInstance = buildMsal(savedId);
+      await msalInstance.handleRedirectPromise();
+      const accounts = msalInstance.getAllAccounts();
+      if (accounts.length > 0) {
+        account = accounts[0];
+        showDashboard();
+      }
+    } catch(e) { console.warn('Session restore failed', e); }
+  }
+})();
+</script>
+</body>
+</html>
